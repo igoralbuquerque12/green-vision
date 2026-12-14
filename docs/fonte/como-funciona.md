@@ -17,7 +17,6 @@ Versão 1, dezembro de 2026
 8. Como usar cada tela
 9. Cuidados com os dados recebidos
 10. O que ainda não está no sistema
-11. Apêndice: instalação e manutenção
 
 ::quebra
 
@@ -35,8 +34,6 @@ Com isso é possível acompanhar quanto uma usina gerou em um dia, ver como cada
 O que o sistema não faz hoje: ele não conversa direto com o inversor e não recebe dados em tempo real. Tudo chega por arquivo. O banco de dados, porém, foi desenhado para que no futuro os dados possam chegar sozinhos sem mudar a estrutura.
 
 # 2. Palavras que aparecem no sistema
-
-Este documento usa alguns termos técnicos. A tabela abaixo explica cada um com o mínimo de jargão possível.
 
 | Termo | O que significa |
 |---|---|
@@ -426,7 +423,34 @@ Lista todas as usinas cadastradas. Clique no nome para abrir a página da usina.
 
 Mostra os dados da usina (cidade, UF, latitude, longitude e potência), que podem ser corrigidos e salvos ali mesmo. O nome não pode ser alterado, porque é por ele que o sistema reconhece a usina nos próximos arquivos.
 
-Abaixo aparecem os inversores, com link para a página de cada um, e os testes de curva I-V das strings, com a classificação de cada teste (Boa, Atenção, Crítica ou Remedir). É possível filtrar por inversor e ordenar pelo desempenho, para ver primeiro as piores strings. Clique em um teste para abrir os detalhes.
+**Inversores.** Uma linha por inversor da usina:
+
+| Coluna | O que mostra |
+|---|---|
+| Número de série | Vem da planilha do portal. O arquivo de curva I-V não traz esse número, então numa usina que só tem testes de curva a coluna fica com um traço. |
+| Leituras do portal | Quantas leituras do portal estão gravadas para o inversor. |
+| Período das leituras | O primeiro e o último dia dessas leituras, ou "sem leituras" quando nenhuma planilha do portal desse inversor foi importada. |
+| Strings testadas | Quantas strings do inversor têm pelo menos um teste de curva I-V. |
+
+O link no fim da linha depende do que existe. "Ver leituras do dia" abre a página do inversor (seção 8.4) e aparece quando há leituras do portal. "Ver testes" aparece quando o inversor só tem testes de curva e mostra, na tabela de baixo, apenas as strings dele. Em Ituiutaba I todos os inversores estão no segundo caso, porque dessa usina só chegaram arquivos de curva I-V (seção 3.3).
+
+**Testes de curva I-V das strings.** A tabela mostra só o teste mais recente de cada string. Quando uma string é testada de novo, o teste novo passa a valer aqui e os anteriores ficam na página do teste, em "Outros testes desta string" (seção 8.5).
+
+Acima da tabela, quatro quadros contam as strings em cada classificação: Boa, Atenção, Crítica e Remedir. Clicar num quadro mostra só as strings daquela classificação; clicar de novo volta a mostrar todas. Também é possível filtrar por inversor e ordenar pelo desempenho, para ver primeiro as piores strings.
+
+| Coluna | O que mostra |
+|---|---|
+| Data e hora do teste | Quando o teste foi feito, no horário de Brasília. |
+| Irradiância (W/m²) | Quanto sol chegava nas placas durante o teste. Abaixo de 700 W/m² o resultado não é confiável e o teste vai para Remedir. |
+| Potência medida (kW) | A maior potência que a string entregou no teste (Pmax). O arquivo traz o valor em watts e a tela mostra em kW: 14.200,7 W aparece como 14,20. |
+| Potência prevista (kW) | A potência que o traçador previa para a string com aquele sol e aquela temperatura. Vem pronta no arquivo. |
+| Desempenho (%) | Potência medida dividida pela prevista. Na Inv1-S1, 14,20 dividido por 15,67 dá 90,6%. |
+| Fator de forma | O quanto a curva é "cheia" (seção 2). Não entra na classificação. Valor bem abaixo das outras strings costuma indicar mau contato ou resistência a mais no caminho; em Ituiutaba I o menor é o da Inv5-S10, 0,66. |
+| Situação | A classificação do teste (Boa, Atenção, Crítica ou Remedir), pelas regras da seção 7.1. Passe o mouse sobre ela para ver o motivo. |
+
+Na Inv5-S5 a tabela mostra 24% e Remedir: o teste foi feito com pouco sol (642 W/m²) e precisa ser repetido (item 4 da seção 9).
+
+Clique na string (S1, S2 e assim por diante) para abrir a página do teste, com a curva completa.
 
 ## 8.4 Página do inversor
 
@@ -463,51 +487,6 @@ A análise dos arquivos que chegaram mostrou alguns pontos que dependem de quem 
 
 # 10. O que ainda não está no sistema
 
-Dados de estação meteorológica, ensaios de qualidade (isolamento, aterramento, continuidade), alarmes e o indicador PR da usina ficaram de fora desta versão, porque nenhum arquivo recebido traz esses dados. O documento "GreenVision: o que mudou no banco de dados" explica o motivo de cada um e como incluir no futuro.
+Dados de estação meteorológica, ensaios de qualidade (isolamento, aterramento, continuidade), alarmes e o indicador PR da usina ficaram de fora desta versão, porque nenhum arquivo recebido traz esses dados.
 
-# 11. Apêndice: instalação e manutenção
-
-Esta parte é para quem cuida do servidor.
-
-## 11.1 O que é preciso
-
-Um servidor (VPS) com Docker e com o Traefik já funcionando, que é quem publica o sistema na internet com HTTPS. O GreenVision roda em dois contêineres: o sistema e o banco de dados PostgreSQL. O banco não fica exposto na internet; só o sistema conversa com ele.
-
-## 11.2 Instalar
-
-1. Copie a pasta `greenvision` para o servidor.
-2. Dentro dela, copie o arquivo `.env.example` para `.env` e preencha as variáveis (tabela abaixo).
-3. Dentro da pasta `greenvision`, rode o comando: docker compose up -d --build
-4. Acesse o endereço greenvision.DOMINIO (por exemplo, greenvision.suaempresa.com.br) e entre com o usuário definido no `.env`.
-
-| Variável | Para que serve | Exemplo |
-|---|---|---|
-| DOMINIO | Domínio principal. O sistema fica em greenvision.DOMINIO. | suaempresa.com.br |
-| TRAEFIK_REDE | Nome da rede Docker em que o Traefik está. | traefik |
-| TRAEFIK_ENTRYPOINT | Nome da porta de entrada HTTPS configurada no Traefik. | websecure |
-| TRAEFIK_CERTRESOLVER | Nome do gerador de certificados configurado no Traefik. | letsencrypt |
-| POSTGRES_SENHA | Senha do banco de dados. Use só letras e números. | (crie uma longa) |
-| SESSION_SECRET | Texto aleatório usado para proteger o login. Mínimo de 32 caracteres. | (crie um longo) |
-| ADMIN_NOME | Nome do usuário administrador. | Administrador |
-| ADMIN_LOGIN | Usuário para entrar no sistema. | admin |
-| ADMIN_SENHA | Senha desse usuário. Mínimo de 8 caracteres. | (crie uma) |
-
-## 11.3 O que acontece a cada inicialização
-
-Toda vez que o sistema liga, ele faz duas coisas antes de abrir: aplica no banco de dados as mudanças de estrutura que ainda não foram aplicadas, e cria (ou atualiza) o usuário definido no `.env`.
-
-Por isso, para trocar a senha basta mudar `ADMIN_SENHA` no `.env` e rodar de novo `docker compose up -d`. Para criar outro usuário, mude `ADMIN_LOGIN`, `ADMIN_NOME` e `ADMIN_SENHA` e rode o mesmo comando: o usuário anterior continua existindo.
-
-## 11.4 Backup
-
-Rode, dentro da pasta `greenvision`:
-
-```
-./scripts/backup.sh
-```
-
-O backup é gravado na pasta `greenvision/backups/`, com a data no nome do arquivo. Guarde cópias fora do servidor. A restauração é feita com as ferramentas do próprio PostgreSQL a partir desse arquivo.
-
-## 11.5 Atualizar o sistema
-
-Substitua os arquivos da pasta `greenvision` pela versão nova (mantendo o `.env` e a pasta `backups`) e rode `docker compose up -d --build`. As mudanças de banco, se houver, são aplicadas sozinhas na inicialização. Faça um backup antes.
+OBS: As tabelas que não seriam alimentadas por esses csv da indústria informada foram removidas.
