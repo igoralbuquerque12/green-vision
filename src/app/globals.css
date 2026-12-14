@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+/* Paleta: branco + verde musgo. Tipografia do sistema, sem firula. */
+@theme {
+  --color-musgo-50: #f4f6ef;
+  --color-musgo-100: #e7ecdc;
+  --color-musgo-200: #d0d9bd;
+  --color-musgo-300: #b0bf92;
+  --color-musgo-400: #8a9d63;
+  --color-musgo-500: #6b7f45;
+  --color-musgo-600: #556b2f;
+  --color-musgo-700: #445526;
+  --color-musgo-800: #36431f;
+  --color-musgo-900: #263018;
+
+  --color-texto: #1f2418;
+  --color-suave: #5d6553;
+  --color-borda: #dde2d4;
+
+  --color-alerta-50: #fbf5e3;
+  --color-alerta-700: #7a5c12;
+  --color-erro-50: #fbecea;
+  --color-erro-700: #9b2c2c;
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+html,
+body {
+  background: #ffffff;
+  color: var(--color-texto);
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 15px;
+}
+
+/* Tabelas padrão do sistema */
+.tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.tabela th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--color-suave);
+  background: var(--color-musgo-50);
+  border-bottom: 1px solid var(--color-borda);
+  padding: 8px 10px;
+  white-space: nowrap;
+}
+.tabela td {
+  border-bottom: 1px solid var(--color-borda);
+  padding: 8px 10px;
+  vertical-align: top;
+}
+.tabela tr:hover td {
+  background: #fafbf7;
+}
+.tabela td.num,
+.tabela th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Variante compacta, para tabelas com muitas colunas */
+.tabela.compacta {
+  font-size: 13px;
+}
+.tabela.compacta th,
+.tabela.compacta td {
+  padding: 6px 7px;
+}
+.tabela.compacta th {
+  white-space: normal;
+  vertical-align: bottom;
+}
