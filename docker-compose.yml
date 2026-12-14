@@ -1,0 +1,55 @@
+# GreenVision — produção (VPS com Traefik)
+# Uso:  cp .env.example .env  (preencha)  →  docker compose up -d --build
+# O sistema fica em https://greenvision.<DOMINIO>. O banco NÃO é exposto na internet.
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: greenvision
+      POSTGRES_PASSWORD: ${POSTGRES_SENHA:?Defina POSTGRES_SENHA no .env}
+      POSTGRES_DB: greenvision
+    volumes:
+      - dados_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U greenvision -d greenvision"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks:
+      - interna
+
+  app:
+    build: .
+    image: greenvision-app:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://greenvision:${POSTGRES_SENHA}@db:5432/greenvision?schema=public
+      SESSION_SECRET: ${SESSION_SECRET:?Defina SESSION_SECRET no .env}
+      ADMIN_NOME: ${ADMIN_NOME:-Administrador}
+      ADMIN_LOGIN: ${ADMIN_LOGIN:?Defina ADMIN_LOGIN no .env}
+      ADMIN_SENHA: ${ADMIN_SENHA:?Defina ADMIN_SENHA no .env}
+    networks:
+      - interna
+      - traefik
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_REDE:-traefik}
+      - traefik.http.routers.greenvision.rule=Host(`greenvision.${DOMINIO:?Defina DOMINIO no .env}`)
+      - traefik.http.routers.greenvision.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.greenvision.tls=true
+      - traefik.http.routers.greenvision.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      - traefik.http.services.greenvision.loadbalancer.server.port=3000
+
+networks:
+  interna:
+  traefik:
+    external: true
+    name: ${TRAEFIK_REDE:-traefik}
+
+volumes:
+  dados_postgres:
