@@ -1,0 +1,230 @@
+// =============================================================================
+// GreenVision — banco de dados (PostgreSQL)
+//
+// Regras gerais:
+// - Nomes de tabelas e colunas em português, minúsculas, sem acento.
+// - A unidade de medida faz parte do nome da coluna (ex.: potencia_ac_kw).
+// - Toda medição aponta para a importação (arquivo) que a trouxe.
+// - Datas/horas são gravadas com fuso horário (timestamptz).
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// -----------------------------------------------------------------------------
+// ACESSO
+// -----------------------------------------------------------------------------
+
+/// Pessoas que podem entrar no sistema.
+model Usuario {
+  id          Int          @id @default(autoincrement())
+  nome        String       @db.VarChar(100)
+  login       String       @unique @db.VarChar(60)
+  senhaHash   String       @map("senha_hash") @db.VarChar(100)
+  criadoEm    DateTime     @default(now()) @map("criado_em") @db.Timestamptz(3)
+  importacoes Importacao[]
+
+  @@map("usuario")
+}
+
+// -----------------------------------------------------------------------------
+// CADASTRO (a usina "física")
+// -----------------------------------------------------------------------------
+
+/// Uma usina solar.
+model Usina {
+  id          Int          @id @default(autoincrement())
+  nome        String       @unique @db.VarChar(120)
+  cidade      String?      @db.VarChar(80)
+  uf          String?      @db.Char(2)
+  latitude    Float?
+  longitude   Float?
+  potenciaKwp Float?       @map("potencia_kwp")
+  criadoEm    DateTime     @default(now()) @map("criado_em") @db.Timestamptz(3)
+  inversores  Inversor[]
+  importacoes Importacao[]
+
+  @@map("usina")
+}
+
+/// Um inversor de uma usina.
+model Inversor {
+  id          Int               @id @default(autoincrement())
+  usinaId     Int               @map("usina_id")
+  nome        String            @db.VarChar(60)
+  numeroSerie String?           @unique @map("numero_serie") @db.VarChar(60)
+  criadoEm    DateTime          @default(now()) @map("criado_em") @db.Timestamptz(3)
+  usina       Usina             @relation(fields: [usinaId], references: [id], onDelete: Cascade)
+  entradas    EntradaMppt[]
+  strings     StringFv[]
+  leituras    LeituraInversor[]
+
+  @@unique([usinaId, nome])
+  @@map("inversor")
+}
+
+/// Uma entrada (MPPT) de um inversor. Cada entrada recebe uma ou mais strings.
+model EntradaMppt {
+  id         Int           @id @default(autoincrement())
+  inversorId Int           @map("inversor_id")
+  numero     Int
+  inversor   Inversor      @relation(fields: [inversorId], references: [id], onDelete: Cascade)
+  strings    StringFv[]
+  leituras   LeituraMppt[]
+
+  @@unique([inversorId, numero])
+  @@map("entrada_mppt")
+}
+
+/// Uma string: um conjunto de módulos (placas) ligados em série.
+model StringFv {
+  id               Int          @id @default(autoincrement())
+  inversorId       Int          @map("inversor_id")
+  numero           Int
+  entradaMpptId    Int?         @map("entrada_mppt_id")
+  qtdModulos       Int?         @map("qtd_modulos")
+  fabricanteModulo String?      @map("fabricante_modulo") @db.VarChar(80)
+  modeloModulo     String?      @map("modelo_modulo") @db.VarChar(80)
+  inversor         Inversor     @relation(fields: [inversorId], references: [id], onDelete: Cascade)
+  entradaMppt      EntradaMppt? @relation(fields: [entradaMpptId], references: [id], onDelete: SetNull)
+  ensaios          EnsaioIv[]
+
+  @@unique([inversorId, numero])
+  @@map("string_fv")
+}
+
+// -----------------------------------------------------------------------------
+// ORIGEM DOS DADOS
+// -----------------------------------------------------------------------------
+
+enum TipoArquivo {
+  PORTAL_INVERSOR
+  CURVA_IV
+
+  @@map("tipo_arquivo")
+}
+
+/// Cada arquivo importado com sucesso. Apagar uma importação apaga
+/// todas as medições que vieram dela.
+model Importacao {
+  id           Int               @id @default(autoincrement())
+  nomeArquivo  String            @map("nome_arquivo") @db.VarChar(255)
+  tipo         TipoArquivo
+  hashArquivo  String            @unique @map("hash_arquivo") @db.Char(64)
+  tamanhoBytes Int               @map("tamanho_bytes")
+  usinaId      Int?              @map("usina_id")
+  usuarioId    Int?              @map("usuario_id")
+  registros    Int               @default(0)
+  avisos       String[]          @default([])
+  criadoEm     DateTime          @default(now()) @map("criado_em") @db.Timestamptz(3)
+  usina        Usina?            @relation(fields: [usinaId], references: [id], onDelete: SetNull)
+  usuario      Usuario?          @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+  leiturasInv  LeituraInversor[]
+  leiturasMppt LeituraMppt[]
+  ensaios      EnsaioIv[]
+
+  @@map("importacao")
+}
+
+// -----------------------------------------------------------------------------
+// MEDIÇÕES — portal de monitoramento do inversor
+// -----------------------------------------------------------------------------
+
+/// Uma leitura do inversor num horário (ex.: a cada 30 min).
+model LeituraInversor {
+  id                    Int        @id @default(autoincrement())
+  inversorId            Int        @map("inversor_id")
+  dataHora              DateTime   @map("data_hora") @db.Timestamptz(0)
+  energiaDiaKwh         Float?     @map("energia_dia_kwh")
+  potenciaAcKw          Float?     @map("potencia_ac_kw")
+  potenciaDcKw          Float?     @map("potencia_dc_kw")
+  tensaoAcV             Float?     @map("tensao_ac_v")
+  correnteAcA           Float?     @map("corrente_ac_a")
+  temperaturaInternaC   Float?     @map("temperatura_interna_c")
+  statusCodigo          String?    @map("status_codigo") @db.VarChar(20)
+  horasEquivalentesDia  Float?     @map("horas_equivalentes_dia")
+  importacaoId          Int        @map("importacao_id")
+  inversor              Inversor   @relation(fields: [inversorId], references: [id], onDelete: Cascade)
+  importacao            Importacao @relation(fields: [importacaoId], references: [id], onDelete: Cascade)
+
+  @@unique([inversorId, dataHora])
+  @@index([importacaoId])
+  @@map("leitura_inversor")
+}
+
+/// Uma leitura de uma entrada (MPPT) num horário.
+model LeituraMppt {
+  id            Int         @id @default(autoincrement())
+  entradaMpptId Int         @map("entrada_mppt_id")
+  dataHora      DateTime    @map("data_hora") @db.Timestamptz(0)
+  tensaoV       Float?      @map("tensao_v")
+  correnteA     Float?      @map("corrente_a")
+  importacaoId  Int         @map("importacao_id")
+  entradaMppt   EntradaMppt @relation(fields: [entradaMpptId], references: [id], onDelete: Cascade)
+  importacao    Importacao  @relation(fields: [importacaoId], references: [id], onDelete: Cascade)
+
+  @@unique([entradaMpptId, dataHora])
+  @@index([importacaoId])
+  @@map("leitura_mppt")
+}
+
+// -----------------------------------------------------------------------------
+// MEDIÇÕES — teste de curva I-V (traçador de curva, em campo)
+// -----------------------------------------------------------------------------
+
+/// Um teste de curva I-V feito em uma string.
+model EnsaioIv {
+  id                  Int        @id @default(autoincrement())
+  stringId            Int        @map("string_id")
+  dataHora            DateTime   @map("data_hora") @db.Timestamptz(0)
+  // valores medidos
+  pmaxW               Float      @map("pmax_w")
+  vmppV               Float      @map("vmpp_v")
+  imppA               Float      @map("impp_a")
+  vocV                Float      @map("voc_v")
+  iscA                Float      @map("isc_a")
+  // valores previstos pelo modelo do equipamento
+  pmaxPrevistoW       Float?     @map("pmax_previsto_w")
+  vmppPrevistoV       Float?     @map("vmpp_previsto_v")
+  imppPrevistoA       Float?     @map("impp_previsto_a")
+  vocPrevistoV        Float?     @map("voc_previsto_v")
+  iscPrevistoA        Float?     @map("isc_previsto_a")
+  // resultado
+  desempenhoPct       Float?     @map("desempenho_pct")
+  fatorForma          Float?     @map("fator_forma")
+  // condições no momento do teste
+  irradianciaWm2      Float?     @map("irradiancia_wm2")
+  temperaturaModuloC  Float?     @map("temperatura_modulo_c")
+  temperaturaCelulaC  Float?     @map("temperatura_celula_c")
+  inclinacaoGraus     Float?     @map("inclinacao_graus")
+  // origem
+  identificacaoOrigem String?    @map("identificacao_origem") @db.VarChar(60)
+  equipamento         String?    @db.VarChar(60)
+  importacaoId        Int        @map("importacao_id")
+  stringFv            StringFv   @relation(fields: [stringId], references: [id], onDelete: Cascade)
+  importacao          Importacao @relation(fields: [importacaoId], references: [id], onDelete: Cascade)
+  pontos              PontoIv[]
+
+  @@unique([stringId, dataHora])
+  @@index([importacaoId])
+  @@map("ensaio_iv")
+}
+
+/// Cada ponto da curva I-V (um teste tem ~500 pontos).
+model PontoIv {
+  ensaioId   Int      @map("ensaio_id")
+  ordem      Int
+  tensaoV    Float    @map("tensao_v")
+  correnteA  Float    @map("corrente_a")
+  potenciaW  Float    @map("potencia_w")
+  ensaio     EnsaioIv @relation(fields: [ensaioId], references: [id], onDelete: Cascade)
+
+  @@id([ensaioId, ordem])
+  @@map("ponto_iv")
+}
